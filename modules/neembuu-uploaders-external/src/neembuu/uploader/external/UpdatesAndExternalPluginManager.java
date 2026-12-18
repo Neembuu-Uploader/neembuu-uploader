@@ -33,6 +33,14 @@ import neembuu.uploader.versioning.ShowUpdateNotification;
  * @author Shashank
  */
 public class UpdatesAndExternalPluginManager {
+    /**
+     * The list of supported hosts and their plugins, published to GitHub
+     * Pages by the "Plugins" workflow (.github/workflows/plugins.yml).
+     * The index inside it gives the base URL every plugin is downloaded from.
+     */
+    public static final String UPDATE_URL
+            = "https://neembuu-uploader.github.io/neembuu-uploader/updates/v3.1/update.zip";
+
     private final Path updateLocation;
     private final AppLocationProvider alp;
     private final ShowUpdateNotification sun;
@@ -55,7 +63,7 @@ public class UpdatesAndExternalPluginManager {
         final ReactiveThread rt1= ReactiveThread.create(new Runnable() {
             @Override public void run() {
                 try{
-                    HttpUtil.update("http://www.neembuu.com/uploader/updates/v3.1/update.zip",
+                    HttpUtil.update(UPDATE_URL,
                             updateLocation.resolve("update.zip"),c);
                     ReactiveThread.get().updateProgress(0.7d);
                     ZipFSClassLoader.quickExtract(updateLocation.resolve("update.zip"));

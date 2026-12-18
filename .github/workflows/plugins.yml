@@ -1,0 +1,102 @@
+name: Plugins
+
+# Builds the host plugins and the list of supported hosts that Neembuu Uploader
+# downloads at startup (see UpdatesAndExternalPluginManager.UPDATE_URL), and
+# publishes them to GitHub Pages. Pull requests only build and check them.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugins-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BASE_URL: https://neembuu-uploader.github.io/neembuu-uploader/updates/v3.1/
+
+jobs:
+  generate:
+    name: Generate plugin files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The generator compiles with -source 1.7, which JDK 8 still supports.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '8'
+      - name: Install Ant
+        run: command -v ant || (sudo apt-get update && sudo apt-get install -y ant)
+      - name: Build the generator
+        working-directory: modules/nu-small-modules-generator
+        run: ant -noinput -Dplatforms.JDK_1.7_32bit.home="$JAVA_HOME" jar
+      - name: Generate the plugin files
+        run: |
+          settings="$RUNNER_TEMP/generator-settings"
+          code="$RUNNER_TEMP/code"
+          out="$RUNNER_TEMP/site/updates/v3.1"
+          mkdir -p "$settings" "$code" "$out"
+          # The generator writes class files into each module's build/ folder,
+          # so it works on a copy of the sources, not on the checkout.
+          cp -R modules "$code/modules"
+          rm -rf "$code"/modules/*/build "$code"/modules/*/dist
+          # One file per setting; lists have one value per line.
+          printf '%s' "$BASE_URL" > "$settings/baseUpdateURL"
+          printf '%s' "$code" > "$settings/gitDirectory"
+          printf '%s' "$out" > "$settings/outputDirectory"
+          printf '' > "$settings/gitURI"
+          printf 'false' > "$settings/cleanUp"
+          printf 'shashaank-smallmodule\nneembuu-rus\nneembuu-uploader-api\nneembuu-uploader-utils\nneembuu-uploader-interfaces-abstractimpl\nneembuu-uploader-uploaders' \
+            > "$settings/sortedListOfModulesToCompile"
+          printf 'neembuu-uploader-uploaders' > "$settings/modulesToCheckForExportibles"
+          # version.xml tells installed apps whether a newer version exists.
+          tr -d '[:space:]' < modules/nu-app-base/src/neembuu/uploader/version > "$settings/version"
+          java -Dfile.encoding=UTF-8 -jar modules/nu-small-modules-generator/dist/nu-small-modules-generator.jar "$settings" \
+            || status=$?
+          cat "$settings/nu_plugin_generator_out.txt" || true
+          exit "${status:-0}"
+      - name: Check the plugin files
+        run: |
+          python3 .github/scripts/verify_plugins.py \
+            modules/neembuu-uploader-uploaders/src "$RUNNER_TEMP/site/updates/v3.1" "$BASE_URL"
+      - name: Add the site's front page
+        run: |
+          site="$RUNNER_TEMP/site"
+          touch "$site/.nojekyll"
+          cat > "$site/index.html" <<'HTML'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head><meta charset="utf-8"><title>Neembuu Uploader plugins</title></head>
+          <body>
+          <h1>Neembuu Uploader plugins</h1>
+          <p>This site hosts the host plugins that
+          <a href="https://github.com/Neembuu-Uploader/neembuu-uploader">Neembuu Uploader</a>
+          downloads at startup. The list of hosts is in
+          <a href="updates/v3.1/index.json">updates/v3.1/index.json</a>.</p>
+          </body>
+          </html>
+          HTML
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Publish to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: generate
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
