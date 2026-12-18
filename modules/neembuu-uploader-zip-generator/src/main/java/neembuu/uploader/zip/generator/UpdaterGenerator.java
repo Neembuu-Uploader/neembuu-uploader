@@ -110,7 +110,7 @@ public class UpdaterGenerator implements Runnable {
             for (Ref f : git.branchList().setListMode(ListBranchCommand.ListMode.ALL).call()) {
                 git.checkout().setName(f.getName()).call();
                 System.out.println("checked out branch " + f.getName()
-                        + ". HEAD: " + git.getRepository().getRef("HEAD"));
+                        + ". HEAD: " + git.getRepository().findRef("HEAD"));
             }
             // try to checkout branches by specifying abbreviated names
             git.checkout().setName("master").call();
