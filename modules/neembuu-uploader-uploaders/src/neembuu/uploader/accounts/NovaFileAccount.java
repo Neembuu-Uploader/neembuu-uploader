@@ -62,7 +62,7 @@ public class NovaFileAccount extends AbstractAccount{
             initialize();
 
             NULogger.getLogger().info("Trying to log in to NovaFile.com");
-            httpPost = new NUHttpPost("http://novafile.com/login");
+            httpPost = new NUHttpPost("https://novafile.org/login");
 
             List<NameValuePair> formparams = new ArrayList<NameValuePair>();
             formparams.add(new BasicNameValuePair("op", "login"));

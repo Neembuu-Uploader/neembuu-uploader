@@ -60,13 +60,13 @@ public class UpStoreAccount extends AbstractAccount{
             initialize();
 
             NULogger.getLogger().info("Trying to log in to UpStore.net");
-            httpPost = new NUHttpPost("http://upstore.net/account/login/");
+            httpPost = new NUHttpPost("https://upstore.net/account/login/");
 
             List<NameValuePair> formparams = new ArrayList<NameValuePair>();
             formparams.add(new BasicNameValuePair("send", "Login"));
             formparams.add(new BasicNameValuePair("email", getUsername()));
             formparams.add(new BasicNameValuePair("password", getPassword()));
-            formparams.add(new BasicNameValuePair("url", "http%3A%2F%2Fupstore.net%2F"));
+            formparams.add(new BasicNameValuePair("url", "https%3A%2F%2Fupstore.net%2F"));
             
             UrlEncodedFormEntity entity = new UrlEncodedFormEntity(formparams, "UTF-8");
             httpPost.setEntity(entity);
@@ -117,7 +117,7 @@ public class UpStoreAccount extends AbstractAccount{
         httpContext.setAttribute(ClientContext.COOKIE_STORE, cookieStore);
 
         NULogger.getLogger().info("Getting startup cookies & link from UpStore.net");
-        responseString = NUHttpClientUtils.getData("http://upstore.net", httpContext);
+        responseString = NUHttpClientUtils.getData("https://upstore.net", httpContext);
     }
     
     private void resetLogin(){

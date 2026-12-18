@@ -26,7 +26,6 @@ import org.apache.http.protocol.BasicHttpContext;
 import org.apache.http.protocol.HttpContext;
 import org.apache.http.util.EntityUtils;
 import neembuu.uploader.interfaces.UploaderAccountNecessary;
-import neembuu.uploader.uploaders.common.StringUtils;
 
 
 /**
@@ -108,11 +107,9 @@ public class MediaFire extends AbstractUploader implements UploaderAccountNecess
             httpResponse = httpclient.execute(httpPost, httpContext);
             responseString = EntityUtils.toString(httpResponse.getEntity());
             
-            uploadKey = StringUtils.stringBetweenTwoStrings(responseString, "<key>", "</key>");
-            responseString = StringUtils.stringStartingFromString(responseString, "</doupload>");
-            responseString = StringUtils.stringBetweenTwoStrings(responseString, "<result>", "</result>");
+            uploadKey = parseUploadKey(responseString);
             
-            if (responseString.equals("Success") && !uploadKey.isEmpty()){
+            if (uploadKey != null){
                 NULogger.getLogger().info("** MediaFire.com ** => Received the upload key ... now retrieving the link");
                 //Read the links
                 gettingLink();
@@ -121,24 +118,25 @@ public class MediaFire extends AbstractUploader implements UploaderAccountNecess
                 do {
                     responseString = "https://www.mediafire.com/api/upload/poll_upload.php?key=" +uploadKey;
                     responseString = NUHttpClientUtils.getData(responseString, httpContext);
-                    uploadStatus = StringUtils.stringBetweenTwoStrings(responseString, "<status>", "</status>");
-                    if (!uploadStatus.equals("99")) {
+                    uploadStatus = parsePollStatus(responseString);
+                    if (!UPLOAD_COMPLETE_STATUS.equals(uploadStatus)) {
                         NULogger.getLogger().log(Level.INFO, "** MediaFire.com ** => Attempt {0}: File not processed yet at MediaFire's end.", i+1);
                     }
                     i++;
                     Thread.sleep(1000);
-                } while(!uploadStatus.equals("99") && i<10);
+                } while(!UPLOAD_COMPLETE_STATUS.equals(uploadStatus) && i<10);
                 
-                responseString = StringUtils.stringBetweenTwoStrings(responseString, "<quickkey>", "</quickkey>");
+                String quickKey = parseQuickKey(responseString);
                 
-                if (!responseString.isEmpty()){
+                if (quickKey != null && !quickKey.isEmpty()){
                     NULogger.getLogger().info("** MediaFire.com ** => File uploaded successfully!");
                 } else {
                     NULogger.getLogger().log(Level.INFO, "** MediaFire.com ** => Retry timeout! Server did not send back a proper response even after {0} retries", i);
                     uploadFailed();
+                    return;
                 }
                 
-                downloadlink = "http://www.mediafire.com/download/" +responseString+ "/";
+                downloadlink = downloadLink(quickKey);
                 deletelink = UploadStatus.NA.getLocaleSpecificString();
 
                 NULogger.getLogger().log(Level.INFO, "Delete link : {0}", deletelink);
@@ -147,6 +145,9 @@ public class MediaFire extends AbstractUploader implements UploaderAccountNecess
                 delURL = deletelink;
 
                 uploadFinished();
+            } else {
+                NULogger.getLogger().log(Level.INFO, "** MediaFire.com ** => Upload was not accepted: {0}", responseString);
+                uploadFailed();
             }
         } catch(NUException ex){
             ex.printError();
@@ -155,5 +156,78 @@ public class MediaFire extends AbstractUploader implements UploaderAccountNecess
             Logger.getLogger(getClass().getName()).log(Level.SEVERE, null, e);
             uploadFailed();
         }
+    }
+
+    /**
+     * Value of {@code upload/poll_upload}'s {@code <status>} once MediaFire
+     * has finished processing the file.
+     */
+    static final String UPLOAD_COMPLETE_STATUS = "99";
+
+    /**
+     * Reads the upload key from an {@code upload/simple} XML response.
+     * @param response the response body.
+     * @return the key, or {@code null} if the response's top-level
+     * {@code <result>} (the one after {@code </doupload>}) is not
+     * {@code Success} or the key is missing or empty.
+     */
+    static String parseUploadKey(String response) {
+        if (response == null) {
+            return null;
+        }
+        String key = valueBetween(response, "<key>", "</key>");
+        int doUploadEnd = response.indexOf("</doupload>");
+        if (doUploadEnd < 0) {
+            return null;
+        }
+        String result = valueBetween(response.substring(doUploadEnd), "<result>", "</result>");
+        if (!"Success".equals(result) || key == null || key.isEmpty()) {
+            return null;
+        }
+        return key;
+    }
+
+    /**
+     * Reads {@code <status>} from an {@code upload/poll_upload} XML response.
+     * @param response the response body.
+     * @return the status, or {@code null} if it is missing.
+     */
+    static String parsePollStatus(String response) {
+        return valueBetween(response, "<status>", "</status>");
+    }
+
+    /**
+     * Reads {@code <quickkey>} from an {@code upload/poll_upload} XML response.
+     * @param response the response body.
+     * @return the quick key (empty while the upload is still processing),
+     * or {@code null} if it is missing.
+     */
+    static String parseQuickKey(String response) {
+        return valueBetween(response, "<quickkey>", "</quickkey>");
+    }
+
+    /**
+     * Builds the download link of an uploaded file.
+     * @param quickKey the file's quick key.
+     * @return the download link.
+     */
+    static String downloadLink(String quickKey) {
+        return "http://www.mediafire.com/download/" + quickKey + "/";
+    }
+
+    private static String valueBetween(String text, String start, String end) {
+        if (text == null) {
+            return null;
+        }
+        int from = text.indexOf(start);
+        if (from < 0) {
+            return null;
+        }
+        from += start.length();
+        int to = text.indexOf(end, from);
+        if (to < 0) {
+            return null;
+        }
+        return text.substring(from, to);
     }
 }

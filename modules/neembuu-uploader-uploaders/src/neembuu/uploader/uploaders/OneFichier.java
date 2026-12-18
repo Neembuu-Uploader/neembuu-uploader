@@ -32,6 +32,7 @@ import org.apache.http.protocol.HttpContext;
 import org.apache.http.util.EntityUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 
 /**
  *
@@ -86,7 +87,10 @@ public class OneFichier extends AbstractUploader {
     public void fileUpload() throws Exception {
         String getsource = NUHttpClientUtils.getData("https://1fichier.com/", httpContext);
         doc = Jsoup.parse(getsource);
-        uploadURL = doc.select("form").first().attr("action");
+        uploadURL = findUploadUrl(doc);
+        if (uploadURL == null) {
+            throw new Exception("Upload form not found on the 1fichier.com homepage");
+        }
         
         httpPost = new NUHttpPost(uploadURL);
         if (oneFichierAccount.loginsuccessful) {
@@ -111,6 +115,65 @@ public class OneFichier extends AbstractUploader {
         } else {
             throw new Exception("There might be a problem with your internet connection or server error. Please try again");
         }
+    }
+
+    /**
+     * Find the upload URL on the 1fichier.com homepage: the action of the
+     * form that posts to upload.cgi, e.g.
+     * https://up2.1fichier.com/upload.cgi?id=XHqE0soLPU
+     * @param doc the homepage
+     * @return the upload URL, or null if the page has no upload form
+     */
+    static String findUploadUrl(Document doc) {
+        Element form = doc.select("form[action*=upload.cgi]").first();
+        if (form == null) {
+            return null;
+        }
+        return form.attr("action");
+    }
+
+    /**
+     * Build the URL of the upload result page (end.pl?xid=...) from the base
+     * of the upload URL and the Location header returned by upload.cgi.
+     * @param uploadBaseUrl the upload URL up to "upload.cgi", e.g. https://up2.1fichier.com/
+     * @param location the Location header, relative (end.pl?xid=...) or absolute
+     * @return the result page URL
+     */
+    static String resultPageUrl(String uploadBaseUrl, String location) {
+        if (location.startsWith("http://") || location.startsWith("https://")) {
+            return location;
+        }
+        return uploadBaseUrl + location;
+    }
+
+    /**
+     * Read the download link (https://1fichier.com/?id) from the upload result page.
+     * @param html the upload result page
+     * @return the download link, or null if it is not on the page
+     */
+    static String parseDownloadLink(String html) {
+        return linkBetween(html, "https://1fichier.com/?", "\"");
+    }
+
+    /**
+     * Read the delete link (https://1fichier.com/remove/id/key) from the upload result page.
+     * @param html the upload result page
+     * @return the delete link, or null if it is not on the page
+     */
+    static String parseDeleteLink(String html) {
+        return linkBetween(html, "https://1fichier.com/remove/", "<");
+    }
+
+    private static String linkBetween(String html, String prefix, String end) {
+        int start = html.indexOf(prefix);
+        if (start < 0) {
+            return null;
+        }
+        int stop = html.indexOf(end, start + prefix.length());
+        if (stop < 0 || stop == start + prefix.length()) {
+            return null;
+        }
+        return html.substring(start, stop).trim();
     }
 
     @Override
@@ -138,7 +201,7 @@ public class OneFichier extends AbstractUploader {
             NULogger.getLogger().info(uploadURL);
             
             NULogger.getLogger().info("Getting file links.............");
-            httpGet = new NUHttpGet(uploadURL + uploadresponse);
+            httpGet = new NUHttpGet(resultPageUrl(uploadURL, uploadresponse));
             if (oneFichierAccount.loginsuccessful) {
                 httpGet.setHeader("Cookie", OneFichierAccount.getSidcookie());
             }
@@ -148,8 +211,11 @@ public class OneFichier extends AbstractUploader {
             //FileUtils.saveInFile("OneFichier.html", stringResponse);
             
             doc = Jsoup.parse(stringResponse);
-            downloadlink = "https://1fichier.com/" + StringUtils.stringBetweenTwoStrings(stringResponse, "https://1fichier.com/?", "\"");
-            deletelink = "https://1fichier.com/remove/" + StringUtils.stringBetweenTwoStrings(stringResponse, "https://1fichier.com/remove/", "<");
+            downloadlink = parseDownloadLink(stringResponse);
+            deletelink = parseDeleteLink(stringResponse);
+            if (downloadlink == null || deletelink == null) {
+                throw new Exception("Download or delete link not found on the 1fichier.com upload result page");
+            }
             
             NULogger.getLogger().log(Level.INFO, "Download link : {0}", downloadlink);
             NULogger.getLogger().log(Level.INFO, "Delete link : {0}", deletelink);

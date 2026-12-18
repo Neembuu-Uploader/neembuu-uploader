@@ -66,13 +66,50 @@ public class NitroFlare extends AbstractUploader implements UploaderAccountNeces
 
     private void initialize() throws Exception {
         responseString = NUHttpClientUtils.getData("https://www.nitroflare.com", httpContext);
-        uploadURL = "http://www.nitroflare.com/plugins/fileupload/index.php" + StringUtils.stringBetweenTwoStrings(responseString, "plugins/fileupload/index.php", "\"");
+        uploadURL = findFileUploadPageUrl(responseString);
         
         responseString = NUHttpClientUtils.getData(uploadURL, httpContext);
-        uploadURL = StringUtils.stringUntilString(responseString, "var links = '");
-        nf_user = StringUtils.stringBetweenTwoStrings(uploadURL, "user: '", "'");
+        nf_user = parseUploadUser(responseString);
         
-        uploadURL = StringUtils.stringBetweenTwoStrings(uploadURL, "url: \"", "\"");
+        uploadURL = parseUploadServerUrl(responseString);
+    }
+
+    /**
+     * Build the URL of the upload page from the link on the homepage.
+     * @param homepage the homepage of a logged-in user.
+     * @return the URL of plugins/fileupload/index.php with its query string.
+     */
+    static String findFileUploadPageUrl(String homepage) {
+        return "http://www.nitroflare.com/plugins/fileupload/index.php" + StringUtils.stringBetweenTwoStrings(homepage, "plugins/fileupload/index.php", "\"");
+    }
+
+    /**
+     * Read the user hash from the upload page script.
+     * @param uploadPage the plugins/fileupload/index.php page.
+     * @return the value of the <code>user</code> parameter.
+     */
+    static String parseUploadUser(String uploadPage) {
+        String script = StringUtils.stringUntilString(uploadPage, "var links = '");
+        return StringUtils.stringBetweenTwoStrings(script, "user: '", "'");
+    }
+
+    /**
+     * Read the upload server URL from the upload page script.
+     * @param uploadPage the plugins/fileupload/index.php page.
+     * @return the URL to post the file to.
+     */
+    static String parseUploadServerUrl(String uploadPage) {
+        String script = StringUtils.stringUntilString(uploadPage, "var links = '");
+        return StringUtils.stringBetweenTwoStrings(script, "url: \"", "\"");
+    }
+
+    /**
+     * Read the download link from the upload server's JSON answer.
+     * @param response the upload response.
+     * @return the download link.
+     */
+    static String parseDownloadLink(String response) {
+        return StringUtils.stringBetweenTwoStrings(response.replaceAll("\\\\", ""), "\"url\":\"", "\"");
     }
 
     @Override
@@ -107,9 +144,7 @@ public class NitroFlare extends AbstractUploader implements UploaderAccountNeces
             
             //Read the links
             gettingLink();
-            responseString = responseString.replaceAll("\\\\", "");
-
-            downloadlink = StringUtils.stringBetweenTwoStrings(responseString, "\"url\":\"", "\"");
+            downloadlink = parseDownloadLink(responseString);
             deletelink = UploadStatus.NA.getLocaleSpecificString();
             
             NULogger.getLogger().log(Level.INFO, "Delete link : {0}", deletelink);

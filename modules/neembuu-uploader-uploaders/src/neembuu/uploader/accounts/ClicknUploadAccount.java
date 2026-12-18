@@ -59,7 +59,7 @@ public class ClicknUploadAccount extends AbstractAccount{
             initialize();
 
             NULogger.getLogger().info("Trying to log in to ClicknUpload.com");
-            httpPost = new NUHttpPost("http://clicknupload.com");
+            httpPost = new NUHttpPost("https://clicknupload.click/");
 
             List<NameValuePair> formparams = new ArrayList<NameValuePair>();
             formparams.add(new BasicNameValuePair("op", "login"));
