@@ -32,6 +32,7 @@ import org.apache.http.protocol.HttpContext;
 import org.apache.http.util.EntityUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import neembuu.uploader.utils.RemoveCryptographyRestrictions;
 
 /**
@@ -58,7 +59,6 @@ public class SendSpace extends AbstractUploader{
     private String userType;
     private String progressURL = "";
     private String signature = "";
-    private int formSequence = 0;
     private String userID = "";
     private String hostName = "";
     
@@ -81,16 +81,29 @@ public class SendSpace extends AbstractUploader{
         responseString = NUHttpClientUtils.getData("https://www.sendspace.com/", httpContext);
         doc = Jsoup.parse(responseString);
         
-        if (userType.equals("reg")) {
-            formSequence = 1;
-            userID = doc.select("form").eq(formSequence).select("input[name=userid]").attr("value");
-        } else {
-            formSequence = 3;
+        Element uploadForm = findUploadForm(doc);
+        if (uploadForm == null) {
+            throw new Exception("Upload form not found on the SendSpace.com homepage");
         }
         
-        uploadURL = doc.select("form").eq(formSequence).attr("action");
-        signature = doc.select("form").eq(formSequence).select("input[name=signature]").attr("value");
-        progressURL = doc.select("form").eq(formSequence).select("input[name=PROGRESS_URL]").attr("value");
+        if (userType.equals("reg")) {
+            userID = uploadForm.select("input[name=userid]").attr("value");
+        }
+        
+        uploadURL = uploadForm.attr("action");
+        signature = uploadForm.select("input[name=signature]").attr("value");
+        progressURL = uploadForm.select("input[name=PROGRESS_URL]").attr("value");
+    }
+    
+    /**
+     * Find the upload form on the SendSpace.com homepage: the form that carries
+     * the upload signature. Its position on the page changes over time and
+     * depends on whether the user is logged in, so it is not looked up by index.
+     * @param doc the homepage
+     * @return the upload form, or null if the page has none
+     */
+    static Element findUploadForm(Document doc) {
+        return doc.select("form:has(input[name=signature])").first();
     }
 
     @Override
