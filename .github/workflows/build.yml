@@ -1,0 +1,70 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  zip-generator:
+    name: Build zip generator
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: modules/neembuu-uploader-zip-generator
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+          cache-dependency-path: modules/neembuu-uploader-zip-generator/pom.xml
+      - name: Run tests
+        run: mvn -B -ntp test
+      - name: Package
+        run: mvn -B -ntp package -DskipTests
+
+  ant-modules:
+    name: Test ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - NeembuuUploader
+          - NU_JavaFX_Demo
+          - neembuu-rus
+          - neembuu-uploader-api
+          - neembuu-uploader-cmd
+          - neembuu-uploader-interfaces-abstractimpl
+          - neembuu-uploader-uploaders
+          - neembuu-uploader-utils
+          - neembuu-uploaders-external
+          - nu-app-base
+          - nu-dependencycarrying-uploaders
+          - nu-mega-co-nz
+          - nu-small-modules-generator
+          - shashaank-smallmodule
+    defaults:
+      run:
+        working-directory: modules/${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v7
+      # The NetBeans projects target Java 7 and use javax.activation and
+      # JavaFX, so they need a Java 8 JDK that bundles JavaFX.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '8'
+          java-package: jdk+fx
+      - name: Install Ant
+        run: command -v ant || (sudo apt-get update && sudo apt-get install -y ant)
+      # Some projects pin a NetBeans platform named JDK_1.7_32bit; point it at the runner's JDK.
+      - name: Run tests
+        timeout-minutes: 15
+        run: ant -noinput -Djava.awt.headless=true -Dplatforms.JDK_1.7_32bit.home="$JAVA_HOME" test
