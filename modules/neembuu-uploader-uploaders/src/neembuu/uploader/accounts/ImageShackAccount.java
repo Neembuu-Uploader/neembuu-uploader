@@ -199,7 +199,7 @@ public class ImageShackAccount extends AbstractAccount {
             accountUIShow().setVisible(true);
         } catch (Exception ex) {
             resetLogin();
-            Logger.getLogger(FileSonicAccount.class.getName()).log(Level.SEVERE, null, ex);
+            Logger.getLogger(ImageShackAccount.class.getName()).log(Level.SEVERE, null, ex);
             showWarningMessage( Translation.T().loginerror(), HOSTNAME);
             accountUIShow().setVisible(true);
         }
