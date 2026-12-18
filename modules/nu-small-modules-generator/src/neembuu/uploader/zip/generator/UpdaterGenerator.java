@@ -75,11 +75,17 @@ public class UpdaterGenerator implements Runnable {
         gitDirectory.mkdirs();
         outputDirectory.mkdirs();
 
-        if(env.cleanUp()){
-            deleteAndMkdirGit();
+        if(env.gitURI().isEmpty()){
+            // No repository to clone: gitDirectory is already a checkout of
+            // the code to publish (as in the GitHub Actions workflow).
+            System.out.println("Using the existing checkout in " + gitDirectory);
+        }else {
+            if(env.cleanUp()){
+                deleteAndMkdirGit();
+            }
+            boolean gitUpdated = init_CheckDir_gitClone();
+            if (gitUpdated) {} else {System.out.println("No need to update");}
         }
-        boolean gitUpdated = init_CheckDir_gitClone();
-        if (gitUpdated) {} else {System.out.println("No need to update");}
         
         generate();
     }

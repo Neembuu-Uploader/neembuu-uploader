@@ -68,7 +68,8 @@ public interface Environment {
     @DefaultValue(sa={})            String[]modulesToCheckForExportibles();
     /**
      * @return URI/URL of the git repository from where the latest code
-     * may be obtained.
+     * may be obtained. If empty, nothing is cloned or pulled, and
+     * {@link #gitDirectory()} is used as it is.
      */
     @DefaultValue(s="")             String gitURI();
     /**
