@@ -36,6 +36,7 @@ import org.apache.http.protocol.HttpContext;
 import org.apache.http.util.EntityUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import java.util.Random;
 
 /**
@@ -80,11 +81,66 @@ public class ClicknUpload extends AbstractUploader{
     }
 
     private void initialize() throws Exception {
-        responseString = NUHttpClientUtils.getData("http://clicknupload.com", httpContext);
+        responseString = NUHttpClientUtils.getData("https://clicknupload.click/", httpContext);
         doc = Jsoup.parse(responseString);
-        uploadURL = doc.select("form[name=file]").attr("action");
-        srv_tmp_url = doc.select("form[name=file]").select("input[name=srv_tmp_url]").attr("value");
-        sessionID = doc.select("form[name=file]").select("input[name=sess_id]").attr("value");
+        Element uploadForm = findUploadForm(doc);
+        if (uploadForm == null) {
+            throw new Exception("Upload form not found on the ClicknUpload homepage");
+        }
+        uploadURL = uploadForm.attr("action");
+        srv_tmp_url = uploadForm.select("input[name=srv_tmp_url]").attr("value");
+        sessionID = uploadForm.select("input[name=sess_id]").attr("value");
+    }
+    
+    /**
+     * Find the upload form (name "file") on the ClicknUpload homepage.
+     * @param doc the homepage
+     * @return the upload form, or null if the page has none
+     */
+    static Element findUploadForm(Document doc) {
+        return doc.select("form[name=file]").first();
+    }
+    
+    /**
+     * Build the URL to post the file to.
+     * @param formAction the action of the upload form, ending with "upload_id="
+     * @param uploadId a random upload id
+     * @param userType "reg" or "anon"
+     * @return the upload URL
+     */
+    static String buildUploadUrl(String formAction, String uploadId, String userType) {
+        return formAction + uploadId + "&js_on=1&utype=" + userType + "&upload_type=file";
+    }
+    
+    /**
+     * Read the uploaded file's code from the page the upload server returns.
+     * @param doc the upload response
+     * @return the value of the "fn" textarea, or an empty string if there is none
+     */
+    static String findUploadedFileCode(Document doc) {
+        return doc.select("textarea[name=fn]").val();
+    }
+    
+    /**
+     * Read the download link from the upload result page: the first textarea.
+     * @param doc the upload result page
+     * @return the download link, or null if the page has no textarea
+     */
+    static String findDownloadLink(Document doc) {
+        Element textarea = doc.select("textarea").first();
+        if (textarea == null) {
+            return null;
+        }
+        return textarea.val();
+    }
+    
+    /**
+     * Read the delete link from the upload result page: the fourth textarea.
+     * @param doc the upload result page
+     * @return the delete link, or an empty string if there is none
+     */
+    static String findDeleteLink(Document doc) {
+        return doc.select("textarea").eq(3).val();
     }
 
     @Override
@@ -112,7 +168,7 @@ public class ClicknUpload extends AbstractUploader{
             uploadID = Math.round(random.nextFloat() * Math.pow(10,12));
             uploadid_s = String.valueOf(uploadID);
             
-            uploadURL += uploadid_s + "&js_on=1&utype=" + userType + "&upload_type=file";
+            uploadURL = buildUploadUrl(uploadURL, uploadid_s, userType);
             httpPost = new NUHttpPost(uploadURL);
             MultipartEntity mpEntity = new MultipartEntity(HttpMultipartMode.BROWSER_COMPATIBLE);
             mpEntity.addPart("upload_type", new StringBody("file"));
@@ -136,9 +192,9 @@ public class ClicknUpload extends AbstractUploader{
             
             //Read the links
             gettingLink();
-            upload_fn = doc.select("textarea[name=fn]").val();
+            upload_fn = findUploadedFileCode(doc);
             if (upload_fn != null) {
-                httpPost = new NUHttpPost("http://clicknupload.com/");
+                httpPost = new NUHttpPost("https://clicknupload.click/");
                 List<NameValuePair> formparams = new ArrayList<NameValuePair>();
                 formparams.add(new BasicNameValuePair("fn", upload_fn));
                 formparams.add(new BasicNameValuePair("op", "upload_result"));
@@ -150,8 +206,11 @@ public class ClicknUpload extends AbstractUploader{
                 responseString = EntityUtils.toString(httpResponse.getEntity());
                 
                 doc = Jsoup.parse(responseString);
-                downloadlink = doc.select("textarea").first().val();
-                deletelink = doc.select("textarea").eq(3).val();
+                downloadlink = findDownloadLink(doc);
+                if (downloadlink == null) {
+                    throw new Exception("Upload result not found on ClicknUpload");
+                }
+                deletelink = findDeleteLink(doc);
 
                 NULogger.getLogger().log(Level.INFO, "Delete link : {0}", deletelink);
                 NULogger.getLogger().log(Level.INFO, "Download link : {0}", downloadlink);

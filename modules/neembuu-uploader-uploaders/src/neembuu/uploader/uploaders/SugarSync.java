@@ -17,7 +17,6 @@ import neembuu.uploader.interfaces.UploadStatus;
 import neembuu.uploader.interfaces.UploaderAccountNecessary;
 import neembuu.uploader.interfaces.abstractimpl.AbstractUploader;
 import neembuu.uploader.uploaders.common.FileUtils;
-import neembuu.uploader.uploaders.common.StringUtils;
 import neembuu.uploader.utils.NULogger;
 import org.apache.http.HttpEntity;
 import org.apache.http.HttpResponse;
@@ -49,7 +48,7 @@ public class SugarSync extends AbstractUploader implements UploaderAccountNecess
     private String stringResponse;
     
     private String USER_INFO_API_URL = "https://api.sugarsync.com/user";
-    private String CREATE_FILE_REQUEST_TEMPLATE = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>"
+    private static final String CREATE_FILE_REQUEST_TEMPLATE = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>"
             + "<file>"
             + "<displayName>%s</displayName>"
             + "<mediaType>%s</mediaType>"
@@ -68,13 +67,56 @@ public class SugarSync extends AbstractUploader implements UploaderAccountNecess
         }
     }
 
+    /**
+     * Read the URL of the user's Magic Briefcase folder, where files are
+     * uploaded, from the XML returned by the user resource
+     * (https://api.sugarsync.com/user).
+     * @param userXml the body of the user resource response
+     * @return the folder URL, or null if the response has no magicBriefcase element
+     */
+    static String findMagicBriefcaseUrl(String userXml) {
+        String start = "<magicBriefcase>";
+        int from = userXml.indexOf(start);
+        if (from < 0) {
+            return null;
+        }
+        from += start.length();
+        int to = userXml.indexOf("</magicBriefcase>", from);
+        if (to < 0) {
+            return null;
+        }
+        return userXml.substring(from, to);
+    }
+
+    /**
+     * Build the XML body that creates a file in a folder.
+     * @param fileName the display name of the new file
+     * @param extension the file extension, used for the media type
+     * @return the create-file request body
+     */
+    static String buildCreateFileRequest(String fileName, String extension) {
+        return String.format(CREATE_FILE_REQUEST_TEMPLATE, fileName, extension + " file");
+    }
+
+    /**
+     * Get the URL the file content is PUT to.
+     * @param fileLocation the Location header returned when the file was created
+     * @return the URL of the file's data resource
+     */
+    static String fileDataUrl(String fileLocation) {
+        return fileLocation + "/data";
+    }
+
     private void getUserInfo() throws Exception {
         httpGet = new NUHttpGet(USER_INFO_API_URL);
         httpGet.setHeader("Authorization", sugarSyncAccount.getAuth_token());
         httpResponse = httpclient.execute(httpGet);
         stringResponse = EntityUtils.toString(httpResponse.getEntity());
-        
-        upload_folder_url = StringUtils.stringBetweenTwoStrings(stringResponse, "<magicBriefcase>", "</magicBriefcase>");
+
+        upload_folder_url = findMagicBriefcaseUrl(stringResponse);
+        if (upload_folder_url == null) {
+            throw new Exception("SugarSync user info has no magicBriefcase folder");
+        }
         NULogger.getLogger().log(Level.INFO, "Upload_Folder : {0}", upload_folder_url);
 
     }
@@ -98,8 +140,7 @@ public class SugarSync extends AbstractUploader implements UploaderAccountNecess
         }
         
         if(httpResponse.containsHeader("Location")){
-            SugarSync_File_Upload_URL = httpResponse.getLastHeader("Location").getValue();
-            SugarSync_File_Upload_URL = SugarSync_File_Upload_URL + "/data";
+            SugarSync_File_Upload_URL = fileDataUrl(httpResponse.getLastHeader("Location").getValue());
             NULogger.getLogger().log(Level.INFO, "Post URL : {0}", SugarSync_File_Upload_URL);
         }
         else {
@@ -132,7 +173,7 @@ public class SugarSync extends AbstractUploader implements UploaderAccountNecess
             uploadInitialising();
             getUserInfo();
             String ext = FileUtils.getFileExtension(file);
-            String CREATE_FILE_REQUEST = String.format(CREATE_FILE_REQUEST_TEMPLATE, file.getName(), ext + " file");
+            String CREATE_FILE_REQUEST = buildCreateFileRequest(file.getName(), ext);
             NULogger.getLogger().info("now creating file request............");
             postData(CREATE_FILE_REQUEST, upload_folder_url);
 

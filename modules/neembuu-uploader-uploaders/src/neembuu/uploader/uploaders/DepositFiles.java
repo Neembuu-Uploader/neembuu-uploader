@@ -33,10 +33,11 @@ import org.apache.http.protocol.HttpContext;
 import org.apache.http.util.EntityUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.jsoup.parser.Parser;
 
 /**
- * If there is a problem, take a look to <a href="http://dfiles.eu/filemanager.html">Depositfiles Filemanager</a>.
+ * If there is a problem, take a look to <a href="https://dfiles.com/filemanager.html">Depositfiles Filemanager</a>.
  * @author dinesh
  * @author davidepastore
  * @author Paralytic
@@ -65,6 +66,12 @@ public class DepositFiles extends AbstractUploader {
     private final long logMaxFileSizeLimit = 10737418240L; // 10 GB
     private final long notLogMaxFileSizeLimit = 2147483648l; //2 GB
     private final long minFileSizeLimit = 1l; //1B
+
+    /**
+     * DepositFiles now lives at dfiles.com: depositfiles.com and dfiles.eu
+     * redirect there.
+     */
+    static final String BASE_URL = "https://dfiles.com";
 
     public DepositFiles() {
         downURL = UploadStatus.PLEASEWAIT.getLocaleSpecificString();
@@ -104,16 +111,20 @@ public class DepositFiles extends AbstractUploader {
             uploadInitialising();
             NULogger.getLogger().info("Now getting deposifiles page post action value........");
             if(depositFilesAccount.loginsuccessful){
-                uploadresponse = NUHttpClientUtils.getData("http://depositfiles.com/en/", httpContext);
+                uploadresponse = NUHttpClientUtils.getData(BASE_URL + "/en/", httpContext);
                 doc = Jsoup.parse(uploadresponse);
-                postURL = doc.select("form[id=upload_form]").first().attr("action");
-                MAX_FILE_SIZE = doc.select("form[id=upload_form]").first().select("input[name=MAX_FILE_SIZE]").attr("value");
-                UPLOAD_IDENTIFIER = doc.select("form[id=upload_form]").first().select("input[name=UPLOAD_IDENTIFIER]").attr("value");
-                go = doc.select("form[id=upload_form]").first().select("input[name=go]").attr("value");
+                Element uploadForm = findUploadForm(doc);
+                if (uploadForm == null) {
+                    throw new Exception("Upload form not found");
+                }
+                postURL = uploadForm.attr("action");
+                MAX_FILE_SIZE = uploadForm.select("input[name=MAX_FILE_SIZE]").attr("value");
+                UPLOAD_IDENTIFIER = uploadForm.select("input[name=UPLOAD_IDENTIFIER]").attr("value");
+                go = uploadForm.select("input[name=go]").attr("value");
             }
             else{
-                postURL = NUHttpClientUtils.getData("http://depositfiles.com/api/get_upload_info.php", httpContext);
-                postURL = Jsoup.parse(postURL, "", Parser.xmlParser()).select("http_upload_path").text();
+                postURL = NUHttpClientUtils.getData(BASE_URL + "/api/get_upload_info.php", httpContext);
+                postURL = parseUploadPath(postURL);
             }
             
             NULogger.getLogger().log(Level.INFO, "Post URL  : {0}", postURL);
@@ -159,8 +170,8 @@ public class DepositFiles extends AbstractUploader {
         if (resEntity != null) {
             gettingLink();
             uploadresponse = EntityUtils.toString(resEntity);
-            downloadlink = StringUtils.stringBetweenTwoStrings(uploadresponse, "ud_download_url = '", "'");
-            deletelink = StringUtils.stringBetweenTwoStrings(uploadresponse, "ud_delete_url = '", "'");
+            downloadlink = parseDownloadLink(uploadresponse);
+            deletelink = parseDeleteLink(uploadresponse);
             NULogger.getLogger().log(Level.INFO, "download link : {0}", downloadlink);
             NULogger.getLogger().log(Level.INFO, "delete link : {0}", deletelink);
             downURL = downloadlink;
@@ -168,5 +179,41 @@ public class DepositFiles extends AbstractUploader {
         } else {
             throw new Exception("Error in depositfiles!");
         }
+    }
+
+    /**
+     * Read the upload URL from the get_upload_info.php XML answer.
+     * @param xml the API answer.
+     * @return the http_upload_path value, or an empty string if it is missing.
+     */
+    static String parseUploadPath(String xml) {
+        return Jsoup.parse(xml, "", Parser.xmlParser()).select("http_upload_path").text();
+    }
+
+    /**
+     * Find the upload form that the site shows to logged-in users.
+     * @param doc the homepage.
+     * @return the form with id upload_form, or null if there is none.
+     */
+    static Element findUploadForm(Document doc) {
+        return doc.select("form[id=upload_form]").first();
+    }
+
+    /**
+     * Read the download link from the page returned after the upload.
+     * @param response the upload response.
+     * @return the download link.
+     */
+    static String parseDownloadLink(String response) {
+        return StringUtils.stringBetweenTwoStrings(response, "ud_download_url = '", "'");
+    }
+
+    /**
+     * Read the delete link from the page returned after the upload.
+     * @param response the upload response.
+     * @return the delete link.
+     */
+    static String parseDeleteLink(String response) {
+        return StringUtils.stringBetweenTwoStrings(response, "ud_delete_url = '", "'");
     }
 }

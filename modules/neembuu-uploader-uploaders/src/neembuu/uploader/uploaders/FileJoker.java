@@ -33,6 +33,7 @@ import org.apache.http.protocol.HttpContext;
 import org.apache.http.util.EntityUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import java.util.Random;
 import neembuu.uploader.interfaces.UploaderAccountNecessary;
 
@@ -55,6 +56,7 @@ public class FileJoker extends AbstractUploader implements UploaderAccountNecess
     private NUHttpPost httpPost;
     private String responseString;
     private Document doc;
+    private Element uploadForm;
     private String uploadURL;
     private String sess_id = "";
     private String uploadid_s = "";
@@ -80,9 +82,56 @@ public class FileJoker extends AbstractUploader implements UploaderAccountNecess
         responseString = NUHttpClientUtils.getData("https://filejoker.net", httpContext);
         doc = Jsoup.parse(responseString);
         
-        srv_tmp_url = doc.select("#ff_file input[name=srv_tmp_url]").attr("value");
-        sess_id = doc.select("#ff_file input[name=sess_id]").attr("value");
-        srv_id = doc.select("#ff_file input[name=srv_id]").attr("value");
+        uploadForm = findUploadForm(doc);
+        if (uploadForm == null) {
+            throw new Exception("Upload form not found on the FileJoker.net homepage");
+        }
+        srv_tmp_url = uploadForm.select("input[name=srv_tmp_url]").attr("value");
+        sess_id = uploadForm.select("input[name=sess_id]").attr("value");
+        srv_id = uploadForm.select("input[name=srv_id]").attr("value");
+    }
+    
+    /**
+     * Find the upload form (id "ff_file") on the FileJoker.net homepage.
+     * It is only shown to logged-in users.
+     * @param doc the homepage
+     * @return the upload form, or null if the page has none
+     */
+    static Element findUploadForm(Document doc) {
+        return doc.select("form#ff_file").first();
+    }
+    
+    /**
+     * Build the URL to post the file to.
+     * @param formAction the action of the upload form, e.g. https://fs01.filejoker.net/upload/2
+     * @param uploadId a random upload id
+     * @return e.g. https://fs01.filejoker.net/upload/2/?X-Progress-ID=8426262479780
+     */
+    static String buildUploadUrl(String formAction, String uploadId) {
+        return formAction + "/?X-Progress-ID=" + uploadId;
+    }
+    
+    /**
+     * Read the uploaded file's code from the page the upload server returns.
+     * @param doc the upload response
+     * @return the value of the "fn" input, or an empty string if there is none
+     */
+    static String findUploadedFileCode(Document doc) {
+        return doc.select("input[name=fn]").val();
+    }
+    
+    /**
+     * Read the download link from the upload result page: the link in the
+     * second cell of the third row of the first table.
+     * @param doc the upload result page
+     * @return the download link, or null if the page has no table
+     */
+    static String findDownloadLink(Document doc) {
+        Element table = doc.select("table").first();
+        if (table == null) {
+            return null;
+        }
+        return table.select("tr:nth-child(3)").select("td:nth-child(2)").select("a").attr("href");
     }
 
     @Override
@@ -108,8 +157,7 @@ public class FileJoker extends AbstractUploader implements UploaderAccountNecess
             uploadID = Math.round(random.nextFloat() * Math.pow(10,12));
             uploadid_s = String.valueOf(uploadID);
             
-            uploadURL = doc.select("#ff_file").attr("action");
-            uploadURL += "/?X-Progress-ID=" + uploadid_s;
+            uploadURL = buildUploadUrl(uploadForm.attr("action"), uploadid_s);
             //https://fs01.filejoker.net/upload/2/?X-Progress-ID=8426262479780
             
             httpPost = new NUHttpPost(uploadURL);
@@ -133,7 +181,7 @@ public class FileJoker extends AbstractUploader implements UploaderAccountNecess
             
             //Read the links
             gettingLink();
-            upload_fn = doc.select("input[name=fn]").val();
+            upload_fn = findUploadedFileCode(doc);
             if (upload_fn != null) {
                 httpPost = new NUHttpPost("https://filejoker.net/");
                 List<NameValuePair> formparams = new ArrayList<NameValuePair>();
@@ -149,7 +197,10 @@ public class FileJoker extends AbstractUploader implements UploaderAccountNecess
                 doc = Jsoup.parse(responseString);
                 //$("table").first().find("tr:nth-child(3)").find("td:nth-child(2)").find("a").attr("href");
 
-                downloadlink = doc.select("table").first().select("tr:nth-child(3)").select("td:nth-child(2)").select("a").attr("href");
+                downloadlink = findDownloadLink(doc);
+                if (downloadlink == null) {
+                    throw new Exception("Upload result table not found on FileJoker.net");
+                }
                 deletelink = UploadStatus.NA.getLocaleSpecificString();
 
                 NULogger.getLogger().log(Level.INFO, "Delete link : {0}", deletelink);

@@ -19,7 +19,6 @@ import neembuu.uploader.interfaces.abstractimpl.AbstractUploader;
 import neembuu.uploader.utils.CookieUtils;
 import neembuu.uploader.utils.NUHttpClientUtils;
 import neembuu.uploader.utils.NULogger;
-import neembuu.uploader.uploaders.common.StringUtils;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.CookieStore;
 import org.apache.http.client.HttpClient;
@@ -31,6 +30,10 @@ import org.apache.http.impl.client.BasicCookieStore;
 import org.apache.http.protocol.BasicHttpContext;
 import org.apache.http.protocol.HttpContext;
 import org.apache.http.util.EntityUtils;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  *
@@ -55,7 +58,6 @@ public class UpStore extends AbstractUploader{
     private String userType;
     private String sessionID = "";
     private String upload_post_url = "";
-    private String upload_crossdomain_url = "";
 
     private int i;
     
@@ -75,8 +77,8 @@ public class UpStore extends AbstractUploader{
 
     private void initialize() throws Exception {
         while (upload_post_url.isEmpty()){
-            responseString = NUHttpClientUtils.getData("http://upstore.net", httpContext);
-            upload_post_url = StringUtils.stringBetweenTwoStrings(responseString, "script     : '", "'");
+            responseString = NUHttpClientUtils.getData("https://upstore.net", httpContext);
+            upload_post_url = findUploadUrl(Jsoup.parse(responseString));
             
             i++;
             if (i==3) {
@@ -84,8 +86,34 @@ public class UpStore extends AbstractUploader{
             }
         }
         
-        upload_crossdomain_url = upload_post_url;
-        upload_crossdomain_url = StringUtils.removeLastChars(upload_post_url, 7) + "crossdomain.xml";
+        if (upload_post_url.isEmpty()) {
+            throw new Exception("Upload form not found on the UpStore.net homepage");
+        }
+    }
+    
+    /**
+     * Find the upload URL on the UpStore.net homepage: the action of the
+     * Dropzone upload form (e.g. https://d121.upstore.net/newupload/). It
+     * replaced the old Flash (uploadify) uploader and its "script" option.
+     * @param doc the homepage
+     * @return the upload URL, or an empty string if the page has no upload form
+     */
+    static String findUploadUrl(Document doc) {
+        return doc.select("form#fileloader").attr("action");
+    }
+    
+    /**
+     * Build the download link from the JSON the upload server returns,
+     * e.g. {"hash":"abc123","uname":"file.zip"}.
+     * @param response the upload response
+     * @return the download link, or null if the response has no file hash
+     */
+    static String parseDownloadLink(String response) {
+        Matcher matcher = Pattern.compile("\"hash\"\\s*:\\s*\"([^\"]+)\"").matcher(response);
+        if (!matcher.find()) {
+            return null;
+        }
+        return "https://upstore.net/" + matcher.group(1);
     }
 
     @Override
@@ -108,8 +136,6 @@ public class UpStore extends AbstractUploader{
             }
             uploadInitialising();
             initialize();
-            
-            responseString = NUHttpClientUtils.getData(upload_crossdomain_url, httpContext);
             
             httpPost = new NUHttpPost(upload_post_url);
             MultipartEntity mpEntity = new MultipartEntity(HttpMultipartMode.BROWSER_COMPATIBLE);
@@ -135,7 +161,10 @@ public class UpStore extends AbstractUploader{
                 uploadFailed();
             }
             
-            downloadlink = "http://upstore.net/" + StringUtils.stringBetweenTwoStrings(responseString, "\"hash\":\"", "\"") + "/";
+            downloadlink = parseDownloadLink(responseString);
+            if (downloadlink == null) {
+                throw new Exception("No file hash in the UpStore.net upload response: " + responseString);
+            }
             deletelink = "NA";
             
             NULogger.getLogger().log(Level.INFO, "Delete link : {0}", deletelink);

@@ -38,7 +38,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * If there is a problem, take a look to <a href="http://dfiles.eu/filemanager.html">Depositfiles Filemanager</a>.
+ * If there is a problem, take a look to <a href="https://dfiles.com/filemanager.html">Depositfiles Filemanager</a>.
  * @author dinesh
  * @author davidepastore
  */
@@ -102,7 +102,7 @@ public class DepositFilesAccount extends AbstractAccount {
      * @throws IOException 
      */
     public void setUprandCookie() throws IOException {
-        httpGet = new NUHttpGet("http://www.dfiles.eu/");
+        httpGet = new NUHttpGet("https://dfiles.com/");
         HttpParams params = new BasicHttpParams();
         params.setParameter(ClientPNames.HANDLE_REDIRECTS, Boolean.FALSE);
         httpGet.setParams(params);
@@ -216,7 +216,7 @@ public class DepositFilesAccount extends AbstractAccount {
      */
     private void loginWithCaptcha() throws MalformedURLException, IOException, Exception{
         //String getURL = "http://www.dfiles.eu/nl/login.php?return%2Fgold%2F";
-        String postURL = "http://dfiles.eu/api/user/login";
+        String postURL = "https://dfiles.com/api/user/login";
         boolean status;
         List<NameValuePair> formparams;
         HttpParams params;
