@@ -12,6 +12,7 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import static org.junit.Assert.*;
 import org.junit.Rule;
@@ -21,6 +22,7 @@ import org.junit.rules.TemporaryFolder;
  * UploadingDotCom test.
  * @author davidepastore
  */
+@Ignore("Needs the app's AccountsProvider and the uploading.com service, which no longer exists")
 public class UploadingDotComTest {
     
     @Rule

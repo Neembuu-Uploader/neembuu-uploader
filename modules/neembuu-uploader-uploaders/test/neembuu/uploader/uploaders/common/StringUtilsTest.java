@@ -99,6 +99,11 @@ public class StringUtilsTest {
     @Test
     public void testStringStartingFromString_3args() {
         System.out.println("stringStartingFromString (3 args)");
-        fail("Not yet implemented.");
+        // regExp = true: stringStart is a pattern and only its first match is removed.
+        assertEquals("TEST<message>end",
+                StringUtils.stringStartingFromString("asd<message>TEST<message>end", "<message>", true));
+        // regExp = false: stringStart is literal and every occurrence is removed.
+        assertEquals("TESTend",
+                StringUtils.stringStartingFromString("asd[x]TEST[x]end", "[x]", false));
     }
 }

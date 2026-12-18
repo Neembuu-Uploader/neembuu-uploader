@@ -7,13 +7,15 @@
 package neembuu.uploader;
 
 import neembuu.uploader.NeembuuUploader;
-import static junit.framework.Assert.*;
+import static org.junit.Assert.*;
+import org.junit.Test;
 /**
  *
  * @author Shashank Tulsyan
  */
 public class NeembuuUploaderTest {
-    public static void main(String[] args) {
+    @Test
+    public void testGetVersionNumber() {
 
         assertEquals("2.9", NeembuuUploader.getVersionNumber(2.9f));
         assertEquals("2.9.1",NeembuuUploader.getVersionNumber(2.91f));
