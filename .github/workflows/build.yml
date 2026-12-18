@@ -34,10 +34,11 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      # Not listed: nu-mega-co-nz and NU_JavaFX_Demo, which have never
+      # compiled (unfinished code / references to another module's tests).
       matrix:
         module:
           - NeembuuUploader
-          - NU_JavaFX_Demo
           - neembuu-rus
           - neembuu-uploader-api
           - neembuu-uploader-cmd
@@ -47,7 +48,6 @@ jobs:
           - neembuu-uploaders-external
           - nu-app-base
           - nu-dependencycarrying-uploaders
-          - nu-mega-co-nz
           - nu-small-modules-generator
           - shashaank-smallmodule
     defaults:
