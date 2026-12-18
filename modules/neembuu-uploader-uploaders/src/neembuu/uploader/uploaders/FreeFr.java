@@ -145,7 +145,7 @@ public class FreeFr extends AbstractUploader{
     public static void main(String[] args) {
         neembuu.uploader.paralytics_tests.GenericPluginTester.test(
                 FreeFr.class,
-                neembuu.uploader.accounts.GoFourUpAccount.class
+                null // FreeFr has no account
         );
     }
 }
