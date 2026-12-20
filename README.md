@@ -4,13 +4,12 @@
 
 Neembuu Uploader _*v3.5.0*_ is a free and open-source Java application that uploads files simultaneously to multiple file-hosts and lets you manage the download and delete URLs. Currently 26 hosts are supported.
 
-* Official Website: http://neembuu.com/uploader/
-* Official Forum: http://www.neembuu.com/uploader/forum/
-* List of supported file-hosting websites: http://www.neembuu.com/uploader/forum/supported_hosts/
+* Official Website: https://neembuu-uploader.github.io/
+* Questions and bug reports: https://github.com/Neembuu-Uploader/neembuu-uploader/issues
 
 # Download:
 
-http://neembuu.com/uploader/downloads.html
+https://neembuu-uploader.github.io/#download
 
 # Features:
 
@@ -32,4 +31,4 @@ http://neembuu.com/uploader/downloads.html
     - Upload entire folders (including all files within sub-directories)
 
 # How to use Neembuu Uploader
-[![ScreenShot](http://img.youtube.com/vi/bcYNSEb5UdE/0.jpg)](https://www.youtube.com/watch?v=bcYNSEb5UdE)
+A step-by-step guide, with screenshots: https://neembuu-uploader.github.io/guide.html
