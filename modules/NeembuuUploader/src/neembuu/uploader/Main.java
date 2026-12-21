@@ -40,6 +40,7 @@ import neembuu.uploader.captcha.Captcha;
 import neembuu.uploader.captcha.CaptchaImpl;
 import neembuu.uploader.captcha.CaptchaServiceProvider;
 import neembuu.uploader.exceptions.NUException;
+import neembuu.uploader.httpclient.NUHttpClient;
 import neembuu.uploader.external.SmallModuleEntry;
 import neembuu.uploader.interfaces.Account;
 import neembuu.uploader.interfaces.abstractimpl.AbstractAccount;
@@ -130,6 +131,7 @@ public class Main {
 
         try {
             nuInstanceAndRelated();
+            proxy(settings);
             updatesAndExternalPluginManager();
             checkBoxes();
             firstLaunchAndAccountCheck();
@@ -141,6 +143,23 @@ public class Main {
         }
     }
         
+    /**
+     * Uses the saved proxy, before anything goes online (the plugin update
+     * comes next). It isn't checked: if it has stopped working, uploads
+     * should fail rather than quietly go around it.
+     */
+    private static void proxy(Settings settings){
+        if (settings.usingProxy()) {
+            try {
+                NUHttpClient.useProxy(settings.proxyAddress(), settings.proxyPort());
+            } catch (NUException ex) {
+                Logger.getLogger(Main.class.getName()).log(Level.SEVERE, null, ex);
+                ex.printError();
+            }
+        }
+        NULogger.getLogger().log(Level.INFO, "Proxy: {0}", NUHttpClient.getProxy());
+    }
+    
     private static void updatesAndExternalPluginManager()throws Exception{
         UpdatesAndExternalPluginManager uaepm
                  = new UpdatesAndExternalPluginManager(

@@ -21,17 +21,17 @@ import java.awt.event.ItemEvent;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import neembuu.uploader.NeembuuUploader;
 import neembuu.uploader.translation.Translation;
-import neembuu.uploader.exceptions.proxy.NUProxyException;
+import neembuu.uploader.exceptions.NUException;
 import neembuu.uploader.httpclient.NUHttpClient;
 import neembuu.uploader.uploaders.common.MonitoredFileBody;
 import neembuu.uploader.uploaders.common.MonitoredFileEntity;
 import neembuu.uploader.uploaders.common.StringUtils;
 import neembuu.uploader.utils.NULogger;
 import neembuu.uploader.utils.NeembuuUploaderLanguages;
-import neembuu.uploader.utils.ProxyChecker;
 
 /**
  *
@@ -142,9 +142,6 @@ public class SettingsManager extends javax.swing.JDialog {
         }
         NULogger.getLogger().log(Level.INFO, "System Tray available? : {0}", trayavailable);
         
-        //Temporary disabling for release 2.9
-        settingsTabbedPanel.remove(1);
-
         //Set location relative to NU
         setLocationRelativeTo(NeembuuUploader.getInstance());
     }
@@ -199,13 +196,16 @@ public class SettingsManager extends javax.swing.JDialog {
         INSTANCE.noProxyRadioButton.setText(Translation.T().noProxy());
         INSTANCE.manualProxyRadioButton.setText(Translation.T().manualProxy());
         
+        //Button
+        INSTANCE.proxySaveButton.setText(Translation.T().savebutton());
+        
         
         //Connection tab
         
         //Tabbed pane
         INSTANCE.settingsTabbedPanel.setTitleAt(0, Translation.T().general());
-//        INSTANCE.jTabbedPane.setTitleAt(1, Translation.T().proxy());
-        INSTANCE.settingsTabbedPanel.setTitleAt(1, Translation.T().connection());
+        INSTANCE.settingsTabbedPanel.setTitleAt(1, Translation.T().proxy());
+        INSTANCE.settingsTabbedPanel.setTitleAt(2, Translation.T().connection());
         
         //Http Panel
         INSTANCE.httpPanel.setBorder(javax.swing.BorderFactory.createTitledBorder(Translation.T().http()));
@@ -267,6 +267,8 @@ public class SettingsManager extends javax.swing.JDialog {
         proxyPortJLabel = new javax.swing.JLabel();
         proxyAddress = new javax.swing.JTextField();
         proxyPort = new javax.swing.JTextField();
+        proxyStatusLabel = new javax.swing.JLabel();
+        proxySaveButton = new javax.swing.JButton();
         jPanel3 = new javax.swing.JPanel();
         httpPanel = new javax.swing.JPanel();
         bufferSizeJLabel = new javax.swing.JLabel();
@@ -532,6 +534,13 @@ public class SettingsManager extends javax.swing.JDialog {
 
         proxyPort.setEnabled(false);
 
+        proxySaveButton.setText("Save");
+        proxySaveButton.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                proxySaveButtonActionPerformed(evt);
+            }
+        });
+
         javax.swing.GroupLayout proxyPanelLayout = new javax.swing.GroupLayout(proxyPanel);
         proxyPanel.setLayout(proxyPanelLayout);
         proxyPanelLayout.setHorizontalGroup(
@@ -552,7 +561,13 @@ public class SettingsManager extends javax.swing.JDialog {
                         .addGap(10, 10, 10)
                         .addComponent(proxyPortJLabel)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(proxyPort, javax.swing.GroupLayout.PREFERRED_SIZE, 50, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addComponent(proxyPort, javax.swing.GroupLayout.PREFERRED_SIZE, 70, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addGap(28, 28, 28))
+                    .addGroup(proxyPanelLayout.createSequentialGroup()
+                        .addGap(21, 21, 21)
+                        .addComponent(proxyStatusLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(proxySaveButton)
                         .addGap(28, 28, 28))))
         );
         proxyPanelLayout.setVerticalGroup(
@@ -568,6 +583,10 @@ public class SettingsManager extends javax.swing.JDialog {
                     .addComponent(proxyPortJLabel)
                     .addComponent(proxyPort, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(proxyAddress, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                .addGroup(proxyPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(proxySaveButton)
+                    .addComponent(proxyStatusLabel))
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
 
@@ -753,50 +772,67 @@ public class SettingsManager extends javax.swing.JDialog {
 
     private void manualProxyRadioButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_manualProxyRadioButtonActionPerformed
         setProxyEnabled(true);
+        proxyStatusLabel.setText("");
     }//GEN-LAST:event_manualProxyRadioButtonActionPerformed
 
     private void noProxyRadioButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_noProxyRadioButtonActionPerformed
         setProxyEnabled(false);
+        proxyStatusLabel.setText("");
     }//GEN-LAST:event_noProxyRadioButtonActionPerformed
 
-    private void formWindowClosing(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowClosing
-        //Here we must store proxy info
-        Application.get(Settings.class).proxyAddress(proxyAddress.getText());
-        Application.get(Settings.class).proxyPort(proxyPort.getText());
-        
-        if(noProxyRadioButton.isSelected()){
+    private void proxySaveButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_proxySaveButtonActionPerformed
+        final Settings settings = Application.get(Settings.class);
+        if (noProxyRadioButton.isSelected()) {
             NULogger.getLogger().info("Disabling proxy.");
-            Application.get(Settings.class).usingProxy(false);
             NUHttpClient.resetProxy();
-            
-            //Close the window
-            dispose();
+            settings.usingProxy(false);
+            proxyStatusLabel.setText(Translation.T().noProxySaved());
+            return;
         }
-        else{
-            try {
-                NULogger.getLogger().info("Activating proxy.");
-                Application.get(Settings.class).usingProxy(true);
-                
-                ProxyChecker proxyChecker = new ProxyChecker(proxyAddress.getText(), proxyPort.getText());
-                
-                if(proxyChecker.control()){
-                    NULogger.getLogger().info("Proxy activated");
-                    
-                    //Close the window
-                    dispose();
+
+        // Checking the proxy makes a request through it, which can take
+        // seconds: do it in the background so the window stays usable. The
+        // proxy is used, and saved, only if the check succeeds.
+        final String address = proxyAddress.getText().trim();
+        final String port = proxyPort.getText().trim();
+        proxySaveButton.setEnabled(false);
+        proxyStatusLabel.setText(Translation.T().proxyChecking());
+        Thread check = new Thread("Proxy check") {
+            @Override public void run() {
+                NUException failure = null;
+                try {
+                    NUHttpClient.setProxy(address, port);
+                } catch (NUException ex) {
+                    failure = ex;
                 }
-                else{
-                    NULogger.getLogger().log(Level.INFO, "Proxy isn't ok!");
-                    
-                }
-            } catch (NUProxyException ex) {
-                Logger.getLogger(SettingsManager.class.getName()).log(Level.SEVERE, null, ex);
-                ex.printError();
-            } catch (Exception ex) {
-                Logger.getLogger(SettingsManager.class.getName()).log(Level.SEVERE, null, ex);
+                final NUException result = failure;
+                SwingUtilities.invokeLater(new Runnable() {
+                    @Override public void run() {
+                        proxySaveButton.setEnabled(true);
+                        if (result == null) {
+                            NULogger.getLogger().log(Level.INFO, "Proxy activated: {0}:{1}", new Object[]{address, port});
+                            settings.proxyAddress(address);
+                            settings.proxyPort(port);
+                            settings.usingProxy(true);
+                            proxyAddress.setText(address);
+                            proxyPort.setText(port);
+                            proxyStatusLabel.setText(Translation.T().proxySaved());
+                        } else {
+                            proxyStatusLabel.setText("");
+                            result.printError();
+                        }
+                    }
+                });
             }
-            
-        }
+        };
+        check.setDaemon(true);
+        check.start();
+    }//GEN-LAST:event_proxySaveButtonActionPerformed
+
+    private void formWindowClosing(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowClosing
+        // The settings are shown in the main window's Settings tab, not in
+        // this dialog: the proxy is saved with the Proxy page's Save button.
+        dispose();
     }//GEN-LAST:event_formWindowClosing
 
     private void autoRetryFailedUploadsActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_autoRetryFailedUploadsActionPerformed
@@ -908,6 +944,8 @@ public class SettingsManager extends javax.swing.JDialog {
     private javax.swing.JPanel proxyPanel;
     private javax.swing.JTextField proxyPort;
     private javax.swing.JLabel proxyPortJLabel;
+    private javax.swing.JButton proxySaveButton;
+    private javax.swing.JLabel proxyStatusLabel;
     private javax.swing.JCheckBox saveCurrentPath;
     private javax.swing.JCheckBox saveQueuedLinksOnExit;
     private javax.swing.JCheckBox saveStateCheckBox;

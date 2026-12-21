@@ -5,8 +5,7 @@
 package neembuu.uploader.httpclient;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.URISyntaxException;
+import java.io.InterruptedIOException;
 import java.security.KeyManagementException;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateException;
@@ -17,6 +16,7 @@ import java.util.logging.Logger;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
+import neembuu.uploader.exceptions.NUException;
 import neembuu.uploader.exceptions.proxy.NUProxyException;
 import neembuu.uploader.exceptions.proxy.NUProxyHostException;
 import neembuu.uploader.exceptions.proxy.NUProxyPortException;
@@ -32,7 +32,6 @@ import org.apache.http.client.HttpClient;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.params.ClientPNames;
 import org.apache.http.client.params.CookiePolicy;
-import org.apache.http.client.utils.URIBuilder;
 import org.apache.http.conn.ClientConnectionManager;
 import org.apache.http.conn.params.ConnRoutePNames;
 import org.apache.http.conn.scheme.PlainSocketFactory;
@@ -47,6 +46,7 @@ import org.apache.http.impl.conn.PoolingClientConnectionManager;
 import org.apache.http.impl.cookie.BasicClientCookie;
 import org.apache.http.params.HttpConnectionParams;
 import org.apache.http.protocol.HttpContext;
+import org.apache.http.util.EntityUtils;
 
 /**
  * I'm working to use this everywhere (every connection).
@@ -67,8 +67,24 @@ public class NUHttpClient {
      * large file.
      */
     public static final int CONNECT_TIMEOUT_MILLIS = 30 * 1000;
-       
+
+    /**
+     * The page requested through a proxy to check that it works: the
+     * project's own site, so the check tells no one else about the user.
+     */
+    public static final String PROXY_CHECK_URL = "https://neembuu-uploader.github.io/";
+
+    /**
+     * How long checking a proxy waits to connect, and then for an answer.
+     */
+    public static final int PROXY_CHECK_TIMEOUT_MILLIS = 10 * 1000;
+
     private static DefaultHttpClient httpClient = null;
+
+    /**
+     * The proxy every client goes through, or null to connect directly.
+     */
+    private static volatile HttpHost proxy = null;
     
     /* Not instantiable */
     private NUHttpClient() {}
@@ -124,6 +140,7 @@ public class NUHttpClient {
             .setParameter(ClientPNames.COOKIE_POLICY, CookiePolicy.BEST_MATCH) //CookiePolicy
             .setParameter(ClientPNames.ALLOW_CIRCULAR_REDIRECTS, true); //Circular Redirect
         HttpConnectionParams.setConnectionTimeout(httpClient_loc.getParams(), CONNECT_TIMEOUT_MILLIS);
+        httpClient_loc.getParams().setParameter(ConnRoutePNames.DEFAULT_PROXY, proxy);
 
         //Set redirect strategy
         httpClient_loc.setRedirectStrategy(new CustomRedirectStrategy());
@@ -137,48 +154,71 @@ public class NUHttpClient {
     }
     
     /**
-     * Set the proxy.
+     * Checks that a proxy works, then sends every connection through it: the
+     * shared client's and those of every client created from now on.
+     * This makes a request through the proxy, so don't call it on the Swing
+     * thread.
      * @param hostname the hostname (IP or DNS name)
-     * @param port the port number. -1 indicates the scheme default port.
+     * @param port the port number
      */
     public static void setProxy(String hostname, String port) throws NUProxyException, NUProxyPortException, NUProxyHostException{
-        //Control the hostname
-        checkProxyHost(hostname);
-        
-        //Control the port
-        checkProxyPort(port);
-        
-        checkProxy(hostname, port);
-        
-        HttpHost proxy = new HttpHost(hostname, Integer.parseInt(port));
-        httpClient.getParams().setParameter(ConnRoutePNames.DEFAULT_PROXY, proxy);
+        setProxy(hostname, port, null);
     }
     
     /**
-     * Set the proxy.
+     * Checks that a proxy works, then sends every connection through it: the
+     * shared client's and those of every client created from now on.
+     * This makes a request through the proxy, so don't call it on the Swing
+     * thread.
      * @param hostname the hostname (IP or DNS name)
-     * @param port the port number. -1 indicates the scheme default port.
+     * @param port the port number
      * @param scheme the name of the scheme. null indicates the default scheme
      */
     public static void setProxy(String hostname, String port, String scheme) throws NUProxyException, NUProxyPortException, NUProxyHostException{
-        //Control the hostname
-        checkProxyHost(hostname);
-        
-        //Control the port
-        checkProxyPort(port);
-        
-        checkProxy(hostname, port);
-        
-        HttpHost proxy = new HttpHost(hostname, Integer.parseInt(port), scheme);
-        httpClient.getParams().setParameter(ConnRoutePNames.DEFAULT_PROXY, proxy);
+        HttpHost newProxy = proxyHost(hostname, port, scheme);
+        checkProxy(newProxy);
+        applyProxy(newProxy);
     }
     
     /**
-     * Use default proxy of system.
+     * Sends every connection through a proxy without checking it first, for
+     * a proxy the user saved earlier: if it has stopped working, uploads
+     * fail instead of quietly going around it.
+     * @param hostname the hostname (IP or DNS name)
+     * @param port the port number
+     */
+    public static void useProxy(String hostname, String port) throws NUProxyPortException, NUProxyHostException{
+        applyProxy(proxyHost(hostname, port, null));
+    }
+    
+    /**
+     * Connect directly, without a proxy.
      */
     public static void resetProxy(){
-        httpClient.getParams().setParameter(ConnRoutePNames.DEFAULT_PROXY, null);
-    }   
+        applyProxy(null);
+    }
+    
+    /**
+     * The proxy connections go through, or null if they connect directly.
+     */
+    public static HttpHost getProxy(){
+        return proxy;
+    }
+    
+    private static void applyProxy(HttpHost newProxy){
+        proxy = newProxy;
+        getHttpClient().getParams().setParameter(ConnRoutePNames.DEFAULT_PROXY, newProxy);
+    }
+    
+    private static HttpHost proxyHost(String hostname, String port, String scheme) throws NUProxyPortException, NUProxyHostException{
+        String host = hostname == null ? "" : hostname.trim();
+        checkProxyHost(host);
+        
+        String portNumber = port == null ? "" : port.trim();
+        checkProxyPort(portNumber);
+        
+        return new HttpHost(host, Integer.parseInt(portNumber), scheme);
+    }
     
     /**
      * Delete all the cookie given the domain domain.
@@ -200,32 +240,34 @@ public class NUHttpClient {
     
     
     /**
-     * Check if a proxy is good.
+     * Checks a proxy by requesting {@link #PROXY_CHECK_URL} through it. It
+     * works if the page arrives: an error page made by the proxy (for
+     * example because it wants a password, which isn't supported) doesn't
+     * count.
      */
-    private static void checkProxy(String hostname, String port) throws NUProxyException{
+    private static void checkProxy(HttpHost toCheck) throws NUProxyException{
+        String port = String.valueOf(toCheck.getPort());
+        DefaultHttpClient client = newHttpClient();
+        client.getParams().setParameter(ConnRoutePNames.DEFAULT_PROXY, toCheck);
+        HttpConnectionParams.setConnectionTimeout(client.getParams(), PROXY_CHECK_TIMEOUT_MILLIS);
+        HttpConnectionParams.setSoTimeout(client.getParams(), PROXY_CHECK_TIMEOUT_MILLIS);
         try {
-            //Crate the URI
-            URIBuilder builder = new URIBuilder();
-            builder.setHost(hostname)
-                   .setScheme("http")
-                   .setPort(Integer.parseInt(port));
-            
-            //Build the URI
-            URI uri = builder.build();
-            
-            Logger.getLogger(NUHttpClient.class.getName()).log(Level.INFO, uri.toString());
-            
-            //Set the request
-            HttpGet httpGet = new HttpGet(uri);
-            HttpResponse httpResponse = httpClient.execute(httpGet);
-        } catch (URISyntaxException ex) {
-            Logger.getLogger(NUHttpClient.class.getName()).log(Level.SEVERE, null, ex);
-            HttpHost proxy = (HttpHost) httpClient.getParams().getParameter(ConnRoutePNames.DEFAULT_PROXY);
-            throw new NUProxyException(proxy.getHostName(), proxy.getPort());
+            Logger.getLogger(NUHttpClient.class.getName()).log(Level.INFO, "Checking the proxy {0}", toCheck);
+            HttpResponse httpResponse = client.execute(new HttpGet(PROXY_CHECK_URL));
+            int status = httpResponse.getStatusLine().getStatusCode();
+            EntityUtils.consumeQuietly(httpResponse.getEntity());
+            if (status >= 400) {
+                Logger.getLogger(NUHttpClient.class.getName()).log(Level.WARNING, "The proxy {0} answered {1}", new Object[]{toCheck, httpResponse.getStatusLine()});
+                throw new NUProxyException(NUException.INVALID_PROXY, toCheck.getHostName(), port);
+            }
+        } catch (InterruptedIOException ex) {
+            Logger.getLogger(NUHttpClient.class.getName()).log(Level.WARNING, null, ex);
+            throw new NUProxyException(NUException.PROXY_TIMEOUT, toCheck.getHostName(), port);
         } catch (IOException ex) {
-            Logger.getLogger(NUHttpClient.class.getName()).log(Level.SEVERE, null, ex);
-            HttpHost proxy = (HttpHost) httpClient.getParams().getParameter(ConnRoutePNames.DEFAULT_PROXY);
-            throw new NUProxyException(proxy.getHostName(), proxy.getPort());
+            Logger.getLogger(NUHttpClient.class.getName()).log(Level.WARNING, null, ex);
+            throw new NUProxyException(NUException.INVALID_PROXY, toCheck.getHostName(), port);
+        } finally {
+            client.getConnectionManager().shutdown();
         }
     }
     
@@ -245,6 +287,10 @@ public class NUHttpClient {
      */
     private static void checkProxyPort(String port) throws NUProxyPortException{
         if(!IntegerUtils.isInteger(port)){
+            throw new NUProxyPortException(port);
+        }
+        int number = Integer.parseInt(port);
+        if(number < 1 || number > 65535){
             throw new NUProxyPortException(port);
         }
     }

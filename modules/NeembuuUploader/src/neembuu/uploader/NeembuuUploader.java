@@ -84,7 +84,6 @@ import neembuu.rus.Rus;
 import neembuu.rus.Rusila;
 import neembuu.rus.V;
 import neembuu.uploader.accountgui.AccountsManager;
-import neembuu.uploader.exceptions.proxy.NUProxyException;
 import neembuu.uploader.external.PluginDestructionListener;
 import neembuu.uploader.external.SmallModuleEntry;
 import neembuu.uploader.external.UpdatesAndExternalPluginManager;
@@ -108,14 +107,12 @@ import neembuu.uploader.utils.NUHttpClientUtils;
 import neembuu.uploader.utils.NULogger;
 import neembuu.uploader.utils.NeembuuUploaderLanguages;
 import neembuu.uploader.utils.NeembuuUploaderProperties;
-import neembuu.uploader.utils.ProxyChecker;
 import neembuu.uploader.utils.UploadStatusUtils;
 import neembuu.uploader.versioning.UserImpl;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.filefilter.TrueFileFilter;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.methods.HttpGet;
-import org.apache.http.conn.params.ConnRoutePNames;
 import org.apache.http.util.EntityUtils;
 
 /**
@@ -1838,35 +1835,6 @@ private void formWindowIconified(java.awt.event.WindowEvent evt) {//GEN-FIRST:ev
             NULogger.getLogger().log(Level.INFO, "{0}: Loading currentpath value: "+f.getCurrentDirectory(), getClass().getName() );
         }
         ////////////////////////////////////////////////////////////////////////////////////////////////////////
-        
-        /////////////////////////////////////Using Proxy//////////////////////////////////////////////////
-        if (s.usingProxy()) {
-            try {
-                String proxyAddress = s.proxyAddress();
-                String proxyPort = s.proxyPort();
-                
-                ProxyChecker proxyChecker = new ProxyChecker(proxyAddress, proxyPort);
-                
-                if(proxyChecker.control()){
-                    NULogger.getLogger().log(Level.INFO, "Proxy is ok!");
-                }
-                else{
-                    NULogger.getLogger().log(Level.INFO, "Proxy isn't ok!");
-                }
-            }
-            catch (NUProxyException ex) {
-                Logger.getLogger(NeembuuUploader.class.getName()).log(Level.SEVERE, null, ex);
-                ex.printError();
-            } catch (Exception ex) {
-                Logger.getLogger(NeembuuUploader.class.getName()).log(Level.SEVERE, null, ex);
-            }
-        }
-        
-        
-        NULogger.getLogger().log(Level.INFO, "Route is: {0}", NUHttpClient.getHttpClient().getParams().getParameter(ConnRoutePNames.DEFAULT_PROXY));
-        
-        ////////////////////////////////////////////////////////////////////////////////////////////////////////
-        
         
         /////////////////////////////////////Buffer Size//////////////////////////////////////////////////
         String bufferSizeString = s.bufferSize();
