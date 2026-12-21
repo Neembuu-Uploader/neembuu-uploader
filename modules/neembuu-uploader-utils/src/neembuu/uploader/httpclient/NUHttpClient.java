@@ -45,6 +45,7 @@ import org.apache.http.impl.client.DefaultHttpClient;
 import org.apache.http.impl.client.DefaultRedirectStrategy;
 import org.apache.http.impl.conn.PoolingClientConnectionManager;
 import org.apache.http.impl.cookie.BasicClientCookie;
+import org.apache.http.params.HttpConnectionParams;
 import org.apache.http.protocol.HttpContext;
 
 /**
@@ -54,6 +55,18 @@ import org.apache.http.protocol.HttpContext;
  * @author davidepastore
  */
 public class NUHttpClient {
+
+    /**
+     * How long to wait for a connection to a server to open, in milliseconds.
+     * Without it, a host that is down or blocked makes an upload hang until
+     * the operating system gives up, which can take many minutes.
+     * <p>
+     * This covers opening the connection only: once it is open, the upload
+     * can take as long as it needs. There is deliberately no socket (read)
+     * timeout, because some hosts take minutes to answer after receiving a
+     * large file.
+     */
+    public static final int CONNECT_TIMEOUT_MILLIS = 30 * 1000;
        
     private static DefaultHttpClient httpClient = null;
     
@@ -110,6 +123,7 @@ public class NUHttpClient {
         httpClient_loc.getParams()
             .setParameter(ClientPNames.COOKIE_POLICY, CookiePolicy.BEST_MATCH) //CookiePolicy
             .setParameter(ClientPNames.ALLOW_CIRCULAR_REDIRECTS, true); //Circular Redirect
+        HttpConnectionParams.setConnectionTimeout(httpClient_loc.getParams(), CONNECT_TIMEOUT_MILLIS);
 
         //Set redirect strategy
         httpClient_loc.setRedirectStrategy(new CustomRedirectStrategy());
