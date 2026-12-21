@@ -17,7 +17,6 @@
 
 package neembuu.uploader.updateprogress;
 
-import java.awt.Component;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.SwingUtilities;
@@ -54,39 +53,71 @@ public class UpdateProgressImpl extends javax.swing.JFrame {
     
     public UpdateProgressUI upui(){return upui;}
     
+    /**
+     * Shows one line per running update, and hides the window when the last
+     * one is done. Updates run in background threads, but Swing components
+     * may only be changed on the event dispatch thread: every change goes
+     * through {@link #onEdt(Runnable)}, which also keeps them in order.
+     */
     private final UpdateProgressUI upui = new UpdateProgressUI() {
-        @Override public Content addContent(String str) {
-            final ProgressingItem pi = new ProgressingItem();
-            pi.content.setText(str);
-            pi.progress.setValue(0);
-            contentsPanel.add(pi);jScrollPane1.revalidate();setVisible(true);
-            final Content c = new Content() {
-                @Override public void setString(String str2) {
-                    pi.content.setText(str2);
+        @Override public Content addContent(final String str) {
+            // Only read and written on the event dispatch thread; null once done.
+            final ProgressingItem[] item = new ProgressingItem[1];
+            onEdt(new Runnable() {
+                @Override public void run() {
+                    ProgressingItem pi = new ProgressingItem();
+                    pi.content.setText(str);
+                    pi.progress.setValue(0);
+                    item[0] = pi;
+                    contentsPanel.add(pi);
+                    jScrollPane1.revalidate();
+                    setVisible(true);
+                }
+            });
+            return new Content() {
+                @Override public void setString(final String str2) {
+                    onEdt(new Runnable() {
+                        @Override public void run() {
+                            if (item[0] != null) item[0].content.setText(str2);
+                        }
+                    });
                 }
                 @Override public void setProgress(double progress) {
-                    progress = Math.max(0d,Math.min(1d,progress));
-                    pi.progress.setValue((int)(progress*100));
-                    if(progress==1d)done();
+                    final double p = Math.max(0d, Math.min(1d, progress));
+                    onEdt(new Runnable() {
+                        @Override public void run() {
+                            if (item[0] != null) item[0].progress.setValue((int) (p * 100));
+                        }
+                    });
+                    if (p == 1d) done();
                 }
                 @Override public void done() {
-                    SwingUtilities.invokeLater(new Runnable() {
+                    onEdt(new Runnable() {
                         @Override public void run() {
-                            contentsPanel.remove(pi);
+                            if (item[0] == null) return; // already done
+                            contentsPanel.remove(item[0]);
+                            item[0] = null;
                             jScrollPane1.revalidate();
-                            repaint(); Component[]c=contentsPanel.getComponents();
-                            if(c==null || c.length==0) setVisible(false);
-                        }});
+                            repaint();
+                            if (contentsPanel.getComponentCount() == 0) setVisible(false);
+                        }
+                    });
                 }
             };
-            /*Thread t = new Thread("Timeout Kill "+str){
-                @Override public void run() {
-                    try{Thread.sleep(1000*20);}catch(Exception a){}c.done();
-                }
-            }; t.setDaemon(true); t.start();*/
-            return c;
-        }  
+        }
     };
+
+    /**
+     * Runs r on the event dispatch thread: at once if this is it, otherwise
+     * after the changes already queued.
+     */
+    private static void onEdt(Runnable r) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            r.run();
+        } else {
+            SwingUtilities.invokeLater(r);
+        }
+    }
 
     
 
