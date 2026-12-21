@@ -172,7 +172,6 @@ jobs:
           options=(--name NeembuuUploader --app-version "$VERSION"
             --vendor "Neembuu Uploader"
             --description "Uploads files to many file hosts at once"
-            --license-file input/license.txt
             --app-image)
           case "$RUNNER_OS" in
             Windows)
@@ -182,13 +181,17 @@ jobs:
                 choco install wixtoolset --no-progress -y
                 export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
               fi
+              # The installer shows the GPL on a page of its own.
               jpackage --type exe --dest installer "${options[@]}" image/NeembuuUploader \
+                --license-file input/license.txt \
                 --win-menu --win-menu-group "Neembuu Uploader" --win-shortcut \
                 --win-dir-chooser --win-upgrade-uuid c8b2ca48-0eec-4d41-bf88-1e8ebdec3992
               mv installer/*.exe "assets/$name-windows-setup.exe" ;;
             Linux)
               tar -C image -czf "assets/$name-linux.tar.gz" NeembuuUploader ;;
             macOS)
+              # No --license-file: it would make the disk image ask to agree
+              # to the GPL before it opens.
               jpackage --type dmg --dest installer "${options[@]}" image/NeembuuUploader.app \
                 --mac-package-identifier io.github.neembuu-uploader
               mv installer/*.dmg "assets/$name-mac.dmg" ;;
