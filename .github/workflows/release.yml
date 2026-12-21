@@ -1,0 +1,234 @@
+name: Release
+
+# Builds the downloads of a release and attaches them to it:
+#
+#   NeembuuUploader-X.Y.Z.zip                 any system with Java
+#   NeembuuUploader-X.Y.Z-windows-setup.exe   Windows installer
+#   NeembuuUploader-X.Y.Z-windows.zip         Windows, no installation needed
+#   NeembuuUploader-X.Y.Z-linux.tar.gz        Linux, no installation needed
+#   NeembuuUploader-X.Y.Z-mac.dmg             macOS on Apple silicon
+#
+# The native downloads are made with jpackage and include their own Java
+# runtime. They are not signed, so Windows SmartScreen and macOS Gatekeeper
+# warn before the first start.
+#
+# X.Y.Z comes from modules/nu-app-base/src/neembuu/uploader/version, and the
+# release tag must be vX.Y.Z (see .github/scripts/release_version.py).
+#
+# Pull requests that change this workflow, and manual runs, build everything
+# and keep it as workflow artifacts without publishing anything.
+
+on:
+  release:
+    types: [published]
+  pull_request:
+    branches: [master]
+    paths:
+      - .github/workflows/release.yml
+      - .github/scripts/release_version.py
+      - .github/scripts/png_to_ico.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  app:
+    name: Build the app
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the version
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: python3 .github/scripts/release_version.py ${TAG:+--tag "$TAG"} >> "$GITHUB_OUTPUT"
+      # Same toolchain as the Build workflow: the NetBeans projects target Java 7.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '8'
+          java-package: jdk+fx
+      - name: Install Ant
+        run: command -v ant || (sudo apt-get update && sudo apt-get install -y ant)
+      - name: Build
+        working-directory: modules/NeembuuUploader
+        run: ant -noinput -Djava.awt.headless=true -Dplatforms.JDK_1.7_32bit.home="$JAVA_HOME" jar
+      - name: Package for any system with Java
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dist=modules/NeembuuUploader/dist
+          test -f "$dist/NeembuuUploader.jar"
+          ls "$dist"/lib/*.jar > /dev/null
+          ls "$dist"/translations/*.translation > /dev/null
+          name="NeembuuUploader-$VERSION"
+          mkdir -p "package/$name" assets
+          cp -R "$dist"/. "package/$name/"
+          (cd package && zip -qr "../assets/$name.zip" "$name")
+          unzip -l "assets/$name.zip" | tail -1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: modules/NeembuuUploader/dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: asset-java
+          path: assets/
+          if-no-files-found: error
+
+  native:
+    name: Package for ${{ matrix.name }}
+    needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            os: ubuntu-latest
+          - name: macOS
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.app.outputs.version }}
+      ICON_PNG: modules/NeembuuUploader/src/neembuuuploader/resources/Icon.png
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: input
+      - name: Make the icon
+        run: |
+          case "$RUNNER_OS" in
+            Windows)
+              python .github/scripts/png_to_ico.py "$ICON_PNG" icon.ico
+              echo "ICON=icon.ico" >> "$GITHUB_ENV" ;;
+            macOS)
+              mkdir icon.iconset
+              for size in 16 32 128 256 512; do
+                sips -z $size $size "$ICON_PNG" --out "icon.iconset/icon_${size}x${size}.png" > /dev/null
+                sips -z $((size * 2)) $((size * 2)) "$ICON_PNG" --out "icon.iconset/icon_${size}x${size}@2x.png" > /dev/null
+              done
+              iconutil -c icns icon.iconset -o icon.icns
+              echo "ICON=icon.icns" >> "$GITHUB_ENV" ;;
+            Linux)
+              echo "ICON=$ICON_PNG" >> "$GITHUB_ENV" ;;
+          esac
+      - name: Make the app image
+        run: |
+          jpackage --type app-image --dest image \
+            --name NeembuuUploader --app-version "$VERSION" \
+            --vendor "Neembuu Uploader" \
+            --description "Uploads files to many file hosts at once" \
+            --input input --main-jar NeembuuUploader.jar \
+            --main-class neembuu.uploader.Main \
+            --icon "$ICON" \
+            $([ "$RUNNER_OS" = macOS ] && echo --mac-package-identifier io.github.neembuu-uploader --mac-package-name NeembuuUploader)
+          ls image
+      # Start the app for a while: it fails at once if the bundled runtime
+      # lacks a module it needs or the launcher can't find the app.
+      - name: Check that the app starts
+        run: |
+          case "$RUNNER_OS" in
+            Windows) app=image/NeembuuUploader/NeembuuUploader.exe ;;
+            macOS) app=image/NeembuuUploader.app/Contents/MacOS/NeembuuUploader ;;
+            Linux) app=image/NeembuuUploader/bin/NeembuuUploader; run=(xvfb-run -a) ;;
+          esac
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          "${run[@]}" "$app" > app.log 2>&1 &
+          pid=$!
+          sleep 30
+          if ! kill -0 $pid 2> /dev/null; then
+            echo "::error::The app stopped within 30 seconds."
+            cat app.log
+            exit 1
+          fi
+          echo "Still running after 30 seconds."
+          kill $pid 2> /dev/null || true
+          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM NeembuuUploader.exe > /dev/null 2>&1 || true; fi
+          pkill -f image/NeembuuUploader 2> /dev/null || true
+          head -40 app.log
+      - name: Package
+        run: |
+          mkdir -p assets
+          name="NeembuuUploader-$VERSION"
+          options=(--name NeembuuUploader --app-version "$VERSION"
+            --vendor "Neembuu Uploader"
+            --description "Uploads files to many file hosts at once"
+            --license-file input/license.txt
+            --app-image)
+          case "$RUNNER_OS" in
+            Windows)
+              (cd image && 7z a -tzip -bso0 "../assets/$name-windows.zip" NeembuuUploader)
+              # jpackage needs the WiX Toolset to make the installer.
+              if ! command -v candle.exe > /dev/null && ! command -v wix.exe > /dev/null; then
+                choco install wixtoolset --no-progress -y
+                export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
+              fi
+              jpackage --type exe --dest installer "${options[@]}" image/NeembuuUploader \
+                --win-menu --win-menu-group "Neembuu Uploader" --win-shortcut \
+                --win-dir-chooser --win-upgrade-uuid c8b2ca48-0eec-4d41-bf88-1e8ebdec3992
+              mv installer/*.exe "assets/$name-windows-setup.exe" ;;
+            Linux)
+              tar -C image -czf "assets/$name-linux.tar.gz" NeembuuUploader ;;
+            macOS)
+              jpackage --type dmg --dest installer "${options[@]}" image/NeembuuUploader.app \
+                --mac-package-identifier io.github.neembuu-uploader
+              mv installer/*.dmg "assets/$name-mac.dmg" ;;
+          esac
+          ls -la assets
+      - uses: actions/upload-artifact@v7
+        with:
+          name: asset-${{ matrix.name }}
+          path: assets/
+          if-no-files-found: error
+
+  publish:
+    name: Attach the downloads to the release
+    if: github.event_name == 'release'
+    needs: [app, native]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: asset-*
+          merge-multiple: true
+          path: assets
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          ls -la assets
+          test "$(ls assets | wc -l)" -eq 5
+          gh release upload "$TAG" assets/* --clobber --repo "$GITHUB_REPOSITORY"
+      # Attaching files doesn't count as editing the release, so the Website
+      # workflow doesn't run again: start the website's deploy from here.
+      - name: Rebuild the website
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The SITE_DEPLOY_TOKEN secret is not set, so the website does not list these downloads yet."
+            exit 1
+          fi
+          gh workflow run deploy.yml --repo Neembuu-Uploader/neembuu-uploader.github.io --ref main
