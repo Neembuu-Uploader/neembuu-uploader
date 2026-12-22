@@ -6,16 +6,9 @@ package neembuu.uploader.httpclient;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
-import java.security.KeyManagementException;
-import java.security.NoSuchAlgorithmException;
-import java.security.cert.CertificateException;
-import java.security.cert.X509Certificate;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
 import neembuu.uploader.exceptions.NUException;
 import neembuu.uploader.exceptions.proxy.NUProxyException;
 import neembuu.uploader.exceptions.proxy.NUProxyHostException;
@@ -102,40 +95,28 @@ public class NUHttpClient {
         return httpClient;
     }
         
+    /**
+     * Creates a client with the app's settings: proxy, connect timeout,
+     * cookies and redirects.
+     * <p>
+     * HTTPS connections accept only certificates that the Java runtime
+     * trusts (or the trust store set with {@code javax.net.ssl.trustStore})
+     * and that match the host name, as a browser does: a wildcard covers one
+     * level only, so *.example.com doesn't cover a.b.example.com. Without that check,
+     * anyone between the user and a host could read their passwords and
+     * files: on a blocked host, for example, the provider's block page
+     * would receive the login.
+     */
     public static DefaultHttpClient newHttpClient(){
-        //SSL http://javaskeleton.blogspot.it/2010/07/avoiding-peer-not-authenticated-with.html
-        DefaultHttpClient httpClient_loc = null;
-        SSLContext ctx;
-        try {
-            ctx = SSLContext.getInstance("TLS");
-
-        X509TrustManager tm = new X509TrustManager() {
-
-            @Override
-            public void checkClientTrusted(X509Certificate[] xcs, String string) throws CertificateException {
-            }
-
-            @Override
-            public void checkServerTrusted(X509Certificate[] xcs, String string) throws CertificateException {
-            }
-
-            @Override
-            public X509Certificate[] getAcceptedIssuers() {
-            return null;
-            }
-        };
-        ctx.init(null, new TrustManager[]{tm}, null);
-        SSLSocketFactory ssf = new SSLSocketFactory(ctx);
-        //ssf.setHostnameVerifier(SSLSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER);
-
         //Register schemes
         SchemeRegistry schemeRegistry = new SchemeRegistry();
         schemeRegistry.register(new Scheme("http", 80, PlainSocketFactory.getSocketFactory()));
-        schemeRegistry.register(new Scheme("https", 443, ssf));
+        schemeRegistry.register(new Scheme("https", 443, new SSLSocketFactory(
+                (javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault(),
+                SSLSocketFactory.STRICT_HOSTNAME_VERIFIER)));
         ClientConnectionManager cm = new PoolingClientConnectionManager(schemeRegistry); // http://hc.apache.org/httpcomponents-client-ga/tutorial/html/connmgmt.html#d5e639
 
-
-        httpClient_loc = new DefaultHttpClient(cm);
+        DefaultHttpClient httpClient_loc = new DefaultHttpClient(cm);
         httpClient_loc.getParams()
             .setParameter(ClientPNames.COOKIE_POLICY, CookiePolicy.BEST_MATCH) //CookiePolicy
             .setParameter(ClientPNames.ALLOW_CIRCULAR_REDIRECTS, true); //Circular Redirect
@@ -144,12 +125,6 @@ public class NUHttpClient {
 
         //Set redirect strategy
         httpClient_loc.setRedirectStrategy(new CustomRedirectStrategy());
-
-        } catch (KeyManagementException ex) {
-            Logger.getLogger(NUHttpClient.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (NoSuchAlgorithmException ex) {
-            Logger.getLogger(NUHttpClient.class.getName()).log(Level.SEVERE, null, ex);
-        }
         return httpClient_loc;
     }
     
