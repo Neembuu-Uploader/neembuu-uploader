@@ -272,8 +272,13 @@ public class Main {
                 }
             });
         }
-        @Override public void showUpdate(float availablever) {
-            new NotifyUpdate(availablever,pvp.getVersion()).setVisible(true);
+        @Override public void showUpdate(final float availablever) {
+            // Called from the update thread: Swing windows belong on the event dispatch thread.
+            SwingUtilities.invokeLater(new Runnable() {
+                @Override public void run() {
+                    new NotifyUpdate(availablever,pvp.getVersion()).setVisible(true);
+                }
+            });
         }
         @Override public ProgramVersionProvider pvp() {return pvp;}
     };
