@@ -142,3 +142,6 @@ proxyportLabel=(g)Port :
 registerButton=(g)Registrati Nuovo
 showOverallProgress=(g)Mostra un progresso complessivo
 general=(g)generale
+proxyChecking=Verifica del proxy in corso...
+proxySaved=Salvato: i caricamenti passano da questo proxy.
+noProxySaved=Salvato: i caricamenti si collegano direttamente.

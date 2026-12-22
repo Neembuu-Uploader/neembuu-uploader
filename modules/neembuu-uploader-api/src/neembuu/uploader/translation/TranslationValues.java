@@ -286,6 +286,15 @@ public interface TranslationValues {
     @DefaultValue(s = "The given proxy has timed out.")
     String proxytimeout();
 
+    @DefaultValue(s = "Checking the proxy...")
+    String proxyChecking();
+
+    @DefaultValue(s = "Saved: uploads go through this proxy.")
+    String proxySaved();
+
+    @DefaultValue(s = "Saved: uploads connect directly.")
+    String noProxySaved();
+
     @DefaultValue(s = "Queued")
     String QUEUED();
 

@@ -142,3 +142,6 @@ stopFurtherButtonToolTip=Stop when the current upload is finished
 jPanel2_setBorder=Select File(s) to upload or Drag and drop files over this window:
 activatePlugins=Activate Plugins
 version3activateManuallyMessage=Version 3.0 onwards, users need to activate plugins by selecting them in the activate plugins tab.
+proxyChecking=Checking the proxy...
+proxySaved=Saved: uploads go through this proxy.
+noProxySaved=Saved: uploads connect directly.
