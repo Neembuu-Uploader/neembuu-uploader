@@ -1,0 +1,30 @@
+name: Website
+
+# Rebuilds https://neembuu-uploader.github.io/, which shows the latest release,
+# whenever a release is published, edited or deleted here.
+#
+# GITHUB_TOKEN cannot start workflows in another repository, so this uses the
+# SITE_DEPLOY_TOKEN secret: a fine-grained personal access token whose owner is
+# Neembuu-Uploader, limited to the neembuu-uploader.github.io repository, with
+# the "Actions: Read and write" permission.
+
+on:
+  release:
+    types: [published, edited, deleted]
+
+permissions: {}
+
+jobs:
+  rebuild:
+    name: Rebuild the website
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the website's Deploy workflow
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The SITE_DEPLOY_TOKEN secret is not set, so the website was not rebuilt."
+            exit 1
+          fi
+          gh workflow run deploy.yml --repo Neembuu-Uploader/neembuu-uploader.github.io --ref main
